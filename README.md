@@ -111,8 +111,8 @@ SchemaBridge consists of six experiments:
 | **E1** | **Schema2Text:** Evaluate natural-language schema descriptions using BLEU-4, ROUGE-L, BERTScore-F1, and SCR | VERIFIED — full `tab:e1_s2t` |
 | **E2** | **Round-Trip Preservation:** Measure structural fidelity while varying the describer and fixing the constructor | VERIFIED — PRIMARY 765; see `E2_AUDIT/` |
 | **E3** | **Constructor Isolation:** Measure reconstruction performance across constructors using fixed generated descriptions | VERIFIED — PRIMARY 765; see `E3_AUDIT/` |
-| **E4** | **Masking and Inferability:** Evaluate recovery of hidden schema elements from remaining structural evidence | UNVERIFIED — Tables X–XI not recovered |
-| **E5** | **Inference Efficiency:** Analyze end-to-end latency, token consumption, and API cost | REPRODUCED, PROVENANCE INCOMPLETE (N=30) |
+| **E4** | **Masking and Inferability:** Evaluate recovery of hidden schema elements from remaining structural evidence | VERIFIED FROM ORIGINAL ELEMENT-LEVEL RECORDS (audit aggregates); raw Direct/RT dumps private — see [REPRODUCE_E4.md](docs/REPRODUCE_E4.md) |
+| **E5** | **Inference Efficiency:** Analyze end-to-end latency, token consumption, and API cost | REPRODUCED WITH INCOMPLETE PROVENANCE (N=30 `e5_small`; offline means match published costs) |
 
 Detailed experimental documentation is available in [`docs/experiments/`](docs/experiments/).
 
@@ -183,7 +183,7 @@ The public repository provides evaluation implementations, documentation, and av
 
 However, **not every experiment can currently be reproduced from a fresh public clone**.
 
-Some evaluations depend on archived model predictions or provider logs stored separately from the repository. **E3** metrics and checksums are published under `results/metrics/reproduced/E3_AUDIT/`, but the frozen descriptions and Exp4 prediction JSON remain private (see [REPRODUCE_E3.md](docs/REPRODUCE_E3.md)). **E4** is not yet recovered. E0 prompting baselines and E5 provenance also have documented limitations.
+Some evaluations depend on archived model predictions or provider logs stored separately from the repository. **E3** metrics and checksums are published under `results/metrics/reproduced/E3_AUDIT/`, but the frozen descriptions and Exp4 prediction JSON remain private (see [REPRODUCE_E3.md](docs/REPRODUCE_E3.md)). **E4** offline regeneration uses released `E4_AUDIT` aggregates (`python3 experiments/E4/recompute_from_audit_artifacts.py`); private Direct/RT trees are still required for raw-dump recompute. **E5** offline means: `python3 experiments/e5_efficiency_recovery/recover_efficiency_table.py`.
 
 See the experiment documentation and audit reports for details.
 
