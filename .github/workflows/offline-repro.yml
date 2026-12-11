@@ -1,0 +1,35 @@
+name: Offline reproducibility smoke
+
+on:
+  push:
+    branches: [main, research/**]
+  pull_request:
+    branches: [main]
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install deps
+        run: |
+          python -m pip install -U pip
+          pip install -r requirements.txt
+          pip install -r experiments/E1/requirements-e1-ci.txt
+      - name: Unit tests (offline)
+        run: pytest -q tests/test_e4_primary.py tests/test_e3_cli_dryrun.py tests/test_e3_structural.py
+      - name: E4 aggregate recompute
+        run: python experiments/E4/evaluate.py --smoke
+      - name: E5 efficiency recovery
+        run: python experiments/e5_efficiency_recovery/recover_efficiency_table.py --write
+      - name: E2 gold prepare
+        run: python experiments/E2/prepare_dataset.py
+      - name: E1/E3 dry-run generation CLIs
+        run: |
+          python experiments/E1/run.py --dataset rschema --model llama31 --prompt detailed --limit 1
+          python experiments/E3/run.py --dataset rschema --constructor llama31 --limit 1

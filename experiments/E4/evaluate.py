@@ -1,13 +1,22 @@
 #!/usr/bin/env python3
-"""E4 offline evaluation: Cases analysis on Enterprise-145 (inferred semantics).
+"""Canonical E4 offline evaluation entry point.
 
-Thin wrapper around scripts/reproduce_tables.py --experiment E4 (archived artefacts only).
+Routes to the primary evaluator (aggregate-based recompute by default).
+
+    python3 experiments/E4/evaluate.py
+    python3 experiments/E4/evaluate.py --smoke
+    python3 experiments/E4/evaluate.py --export-frozen-reference
+    python3 experiments/E4/evaluate.py --raw
 """
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from _common import evaluate_main  # noqa: E402
+E4 = Path(__file__).resolve().parent
+sys.path.insert(0, str(E4))
+
+from evaluate_e4_primary import main  # noqa: E402
 
 if __name__ == "__main__":
-    sys.exit(evaluate_main("E4", extra_flags=False))
+    sys.exit(main())

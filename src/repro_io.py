@@ -14,6 +14,7 @@ Contents
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import random
 import re
@@ -308,6 +309,67 @@ def _complete(path: Path, schema_id: str, failure: Callable[[dict | None], str |
     return isinstance(data, dict) and failure(data) is None and str(data.get("id") or "") == str(schema_id)
 
 
+
+
+def is_complete_e3_ddl_record(
+    path: Path,
+    schema_id: str,
+    *,
+    gold_ddl: str = "",
+    gold_meta: dict | None = None,
+) -> bool:
+    """True if path holds a usable E3 reconstruction for schema_id (empty-empty allowed)."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except Exception:
+        return False
+    if not isinstance(data, dict) or str(data.get("id") or "") != str(schema_id):
+        return False
+    return e3_reconstruction_failure(data, gold_ddl=gold_ddl, gold_meta=gold_meta) is None
+
+def e3_reconstruction_failure(
+    entry: dict | None,
+    *,
+    gold_ddl: str = "",
+    gold_meta: dict | None = None,
+) -> str | None:
+    """E3 validity: empty-gold + empty-pred is a *valid* reconstruction (nGED=0).
+
+    Malformed/missing nonempty reconstructions still fail.  Comment-only DDL against a
+    nonempty gold is a failure.  Error/skipped fields always fail.
+    """
+    if entry is None:
+        return "missing"
+    if entry.get("error") or entry.get("skipped"):
+        return "error_field"
+    ddl = entry.get("ddl")
+    if not isinstance(ddl, str):
+        return "empty_ddl"
+    from .schema_parser import ensure_prediction_metadata, metadata_from_ddl
+
+    g_meta = gold_meta if gold_meta is not None else metadata_from_ddl(gold_ddl or "")
+    p_meta = ensure_prediction_metadata(entry.get("metadata") or {}, ddl, database=entry.get("database") or "")
+    if gold_is_empty(gold_ddl or "", g_meta) and pred_is_structurally_empty(ddl, p_meta):
+        return None
+    if not ddl.strip():
+        return "empty_ddl"
+    if pred_is_structurally_empty(ddl, p_meta):
+        return "empty_or_unparseable"
+    return None
+
+def sha256_text(text: str) -> str:
+    """SHA-256 hex digest of UTF-8 text (used for fixed-description isolation checks)."""
+    return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
+
+
+def description_hash(entry: dict | None) -> str | None:
+    """Return the SHA-256 of ``nl_text`` when the entry is a usable description, else ``None``."""
+    if nl_failure(entry) is not None:
+        return None
+    assert entry is not None
+    return sha256_text(entry["nl_text"])
+
+
 def is_complete_nl_record(path: Path, schema_id: str) -> bool:
     """True if ``path`` is a readable JSON with usable ``nl_text`` for ``schema_id`` (resume check)."""
     return _complete(path, schema_id, nl_failure)
@@ -422,6 +484,10 @@ __all__ = [
     "assert_ignored_out_dir",
     "combo_dir",
     "combo_name",
+    "description_hash",
+    "e3_reconstruction_failure",
+    "is_complete_e3_ddl_record",
+    "sha256_text",
     "OUTCOME_STATUSES",
     "ddl_failure",
     "ddl_outcome",

@@ -54,8 +54,14 @@ from evaluate_rschema_predictions import (  # noqa: E402
 # Sanity: SchemaBench gold uses FOREIGN KEY(col) without space; parser must allow \s*.
 assert r"KEY\s*\(" in Path(ev.__file__).read_text(), ev.__file__
 
-DATA = Path("/data")
-OUT = Path("/data/SchemaBridge/results/metrics/reproduced/E2_AUDIT")
+REPO = Path(__file__).resolve().parents[2]
+DATA = Path(os.environ.get("SCHEMABRIDGE_DATA_ROOT", os.environ.get("SCHEMA_BRIDGE_DATA", "/data")))
+OUT = Path(
+    os.environ.get(
+        "SCHEMABRIDGE_E2_OUT",
+        str(REPO / "results/metrics/reproduced/E2_AUDIT"),
+    )
+)
 MODELS = [
     ("codellama13b", "CodeLlama-13B"),
     ("llama31", "Llama-3.1-8B"),
@@ -74,32 +80,43 @@ PAPER_MODEL_MAP = {
 
 
 def load_paper_table() -> dict:
-    p = OUT / "from_schemabridge" / "paper_reference_values.json"
-    if not p.exists():
-        alt = Path(
-            "/home/ubuntu/recovery_audits/E1_TABLE_VII_FULL_RECOVERY/"
-            "from_schemabridge/paper_reference_values.json"
-        )
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(alt.read_text())
-    return json.loads(p.read_text())["tab:e2_roundtrip"]["datasets"]
+    candidates = [
+        OUT / "from_schemabridge" / "paper_reference_values.json",
+        REPO / "configs" / "paper_reference_values.json",
+        REPO / "results/metrics/reproduced/E2_AUDIT/from_schemabridge/paper_reference_values.json",
+        Path("/home/ubuntu/recovery_audits/E1_TABLE_VII_FULL_RECOVERY/from_schemabridge/paper_reference_values.json"),
+    ]
+    for p in candidates:
+        if p.is_file():
+            data = json.loads(p.read_text(encoding="utf-8"))
+            tab = data.get("tab:e2_roundtrip") or data.get("E2") or data
+            if isinstance(tab, dict) and "datasets" in tab:
+                return tab["datasets"]
+            if isinstance(tab, dict):
+                return tab
+    raise FileNotFoundError(
+        "paper_reference_values.json not found; set SCHEMABRIDGE_E2_OUT or place "
+        "configs/paper_reference_values.json in the repo"
+    )
 
 
 def load_rschema_381() -> dict:
-    manifest = OUT / "manifests" / "RSCHEMA_381_ELIGIBLE.csv"
-    manifest.parent.mkdir(parents=True, exist_ok=True)
-    if not manifest.exists():
-        src = OUT / "RSCHEMA_381_ELIGIBLE.csv"
-        if src.exists():
-            manifest.write_text(src.read_text())
-        else:
-            e1 = Path(
-                "/home/ubuntu/recovery_audits/E1_TABLE_VII_FULL_RECOVERY/"
-                "manifests/RSCHEMA_381_ELIGIBLE.csv"
-            )
-            manifest.write_text(e1.read_text())
+    candidates = [
+        OUT / "manifests" / "RSCHEMA_381_ELIGIBLE.csv",
+        OUT / "RSCHEMA_381_ELIGIBLE.csv",
+        REPO / "experiments/E3/manifests/RSCHEMA_381_ELIGIBLE.csv",
+        REPO / "experiments/E2/manifests/RSCHEMA_381_ELIGIBLE.csv",
+        Path("/home/ubuntu/recovery_audits/E1_TABLE_VII_FULL_RECOVERY/manifests/RSCHEMA_381_ELIGIBLE.csv"),
+    ]
+    manifest = next((p for p in candidates if p.is_file()), None)
+    if manifest is None:
+        raise FileNotFoundError("RSCHEMA_381_ELIGIBLE.csv not found")
+    dest = OUT / "manifests" / "RSCHEMA_381_ELIGIBLE.csv"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if manifest.resolve() != dest.resolve():
+        dest.write_text(manifest.read_text(encoding="utf-8"), encoding="utf-8")
     out = {}
-    with manifest.open() as f:
+    with dest.open(encoding="utf-8") as f:
         for row in csv.DictReader(f):
             out[row["schema_id"]] = row["serial_in_518"]
     return out

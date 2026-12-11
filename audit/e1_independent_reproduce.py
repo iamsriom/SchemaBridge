@@ -26,9 +26,12 @@ from pathlib import Path
 import sacrebleu
 from rouge_score import rouge_scorer
 
+import os
+
 ROOT = Path(__file__).resolve().parents[1]
 if not (ROOT / "experiments" / "E1").is_dir():
-    ROOT = Path("/data/SchemaBridge")
+    ROOT = Path(os.environ.get("SCHEMABRIDGE_REPO_ROOT", ROOT))
+DATA_ROOT = Path(os.environ.get("SCHEMABRIDGE_DATA_ROOT", os.environ.get("SCHEMA_BRIDGE_DATA", "/data")))
 OUT = ROOT / "experiments" / "E1" / "outputs" / "verified"
 OUT.mkdir(parents=True, exist_ok=True)
 # Keep a copy under audit/e1_repro for local forensics (gitignored CSVs OK).
@@ -151,12 +154,12 @@ LLM_DIR = {
 }
 
 PRED = {
-    ("RSchema", "B"): Path("/data/RSchema_ExpResults4/Exp1"),
-    ("RSchema", "D"): Path("/data/RSchema_ExpResults4/Experiment2"),
-    ("SchemaBench", "B"): Path("/data/SchemaBench/Exp1"),
-    ("SchemaBench", "D"): Path("/data/SchemaBench/Experiment"),
-    ("Enterprise-145", "B"): Path("/data/LLMTranslations/Exp1"),
-    ("Enterprise-145", "D"): Path("/data/LLMTranslations/Exp2"),
+    ("RSchema", "B"): DATA_ROOT / "RSchema_ExpResults4/Exp1",
+    ("RSchema", "D"): DATA_ROOT / "RSchema_ExpResults4/Experiment2",
+    ("SchemaBench", "B"): DATA_ROOT / "SchemaBench/Exp1",
+    ("SchemaBench", "D"): DATA_ROOT / "SchemaBench/Experiment",
+    ("Enterprise-145", "B"): DATA_ROOT / "LLMTranslations/Exp1",
+    ("Enterprise-145", "D"): DATA_ROOT / "LLMTranslations/Exp2",
 }
 ENT_PREFIX = {"B": "Schema2Text1", "D": "Schema2Text2"}
 
@@ -295,8 +298,8 @@ def structured_answer_to_ddl(answer: dict, database: str) -> str:
 
 
 def load_rschema_gold(subset: str) -> list[dict]:
-    gold_path = Path("/data/RSchema/annotation.jsonl")
-    ddl_path = Path("/data/RSchema/annotation_ddl.jsonl")
+    gold_path = (ROOT / "datasets/rschema/annotation.jsonl" if (ROOT / "datasets/rschema/annotation.jsonl").is_file() else DATA_ROOT / "RSchema/annotation.jsonl")
+    ddl_path = (ROOT / "datasets/rschema/annotation_ddl.jsonl" if (ROOT / "datasets/rschema/annotation_ddl.jsonl").is_file() else DATA_ROOT / "RSchema/annotation_ddl.jsonl")
     ddl_by_id = {
         r["id"]: (r.get("answer") or "").strip()
         for r in load_jsonl(ddl_path)
@@ -328,7 +331,7 @@ def load_rschema_gold(subset: str) -> list[dict]:
 
 
 def load_schemabench_gold() -> list[dict]:
-    path = Path("/data/SchemaBench/Dataset/annotation_ddl.jsonl")
+    path = (ROOT / "datasets/schemabench/annotation_ddl.jsonl" if (ROOT / "datasets/schemabench/annotation_ddl.jsonl").is_file() else DATA_ROOT / "SchemaBench/Dataset/annotation_ddl.jsonl")
     records = []
     with path.open(encoding="utf-8") as f:
         for i, line in enumerate(f, start=1):
@@ -345,7 +348,7 @@ def load_schemabench_gold() -> list[dict]:
 
 
 def load_enterprise_schemas() -> list[dict]:
-    schema_dir = Path("/data/Text2ER/schema")
+    schema_dir = (ROOT / "datasets/enterprise145/schema" if (ROOT / "datasets/enterprise145/schema").is_dir() else DATA_ROOT / "Text2ER/schema")
     records = []
     for sql in sorted(schema_dir.glob("*.sql")):
         records.append(
@@ -574,7 +577,7 @@ def main() -> int:
 
     # Prefer bridge enterprise SQL if Text2ER missing names
     if len(ent) != 145:
-        alt = Path("/data/SchemaBridge/datasets/enterprise145/schema")
+        alt = (ROOT / "datasets/enterprise145/schema")
         if alt.is_dir():
             ent = [
                 {

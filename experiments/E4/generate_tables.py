@@ -1,76 +1,109 @@
 #!/usr/bin/env python3
-"""Write verified E4 LaTeX tables into results/metrics/reproduced/E4_AUDIT/latex/."""
+"""Generate E4 LaTeX tables from computed aggregate metrics (not hardcoded floats)."""
 from __future__ import annotations
 
+import csv
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "results" / "metrics" / "reproduced" / "E4_AUDIT" / "latex"
-OUT.mkdir(parents=True, exist_ok=True)
+AUDIT = ROOT / "results" / "metrics" / "reproduced" / "E4_AUDIT"
+COMPUTED = AUDIT / "computed"
+OUT = AUDIT / "latex"
 
-SPLIT = r"""% Verified tab:e4_split — joint Domain, pooled Enterprise+SchemaBench+RSchema
-\begin{table*}[t]
-\centering
-\small
-\caption{\textbf{Inferable vs.\ non-inferable masked information (E4 Split).}
-Empirical recalls from Direct GPT-4o-mini reconstruction, pooled across Enterprise-145, SchemaBench, and RSchema; gold counts in parentheses. Domain uses joint data-type and nullability matching per column. Weak-inferable labels are aggregated with non-inferable. Entity/Referential gold counts are Direct evaluation-row micro denominators (see Table~\ref{tab:e4_recovery} for unique paired populations).}
-\label{tab:e4_split}
-\begin{tabular}{lrr}
-\toprule
-\textbf{Masked dimension} & \textbf{Inferable recall (Gold $N$)} & \textbf{Non-inferable recall (Gold $N$)} \\
-\midrule
-MT Tables       & 0.350 (2{,}555) & 0.197 (4{,}272) \\
-MA Attributes   & 0.611 (9{,}254) & 0.187 (42{,}594) \\
-MD Domain       & 0.196 (8{,}578) & 0.451 (36{,}669) \\
-ME Entity       & 0.871 (2{,}161) & 0.447 (2{,}608) \\
-MR Referential  & 0.687 (4{,}214) & 0.288 (1{,}246) \\
-\bottomrule
-\end{tabular}
-\end{table*}
-"""
+DIM_ORDER_SPLIT = [
+    ("MT Tables", "MT Tables"),
+    ("MA Attributes", "MA Attributes"),
+    ("MD Domain", "MD Domain"),
+    ("ME Entity", "ME Entity"),
+    ("MR Referential", "MR Referential"),
+]
+DIM_ORDER_REC = [d for d, _ in DIM_ORDER_SPLIT]
 
-RECOVERY = r"""% Verified tab:e4_recovery — paired Direct/RT, per-element describer averaging
-\begin{table*}[t]
-\centering
-\small
-\caption{\textbf{Direct vs.\ round-trip recovery of inferable masked elements (E4 Recovery).}
-Gold $N$ is the number of unique heuristic-inferable gold elements in the paired Direct/RT population. Direct is GPT-4o-mini reconstruction from masked DDL; RT averages match indicators over available Schema2Text describers per element, then micro-averages across elements. Retention $=\mathrm{RT}/\mathrm{Direct}$ (full precision before 3\,d.p.\ rounding). Domain uses joint type+nullability matching. Entity and Referential Gold $N$ differ from Table~\ref{tab:e4_split} because Split micro-counts duplicate Direct evaluation rows while Recovery deduplicates.}
-\label{tab:e4_recovery}
-\begin{tabular}{lrrrr}
-\toprule
-\textbf{Dimension} & \textbf{Gold $N$} & \textbf{Direct} & \textbf{RT} & \textbf{Retention} \\
-\midrule
-MT Tables      & 2{,}555 & 0.350 & 0.120 & 0.344 \\
-MA Attributes  & 9{,}254 & 0.611 & 0.487 & 0.797 \\
-MD Domain      & 8{,}578 & 0.196 & 0.049 & 0.251 \\
-ME Entity      & 2{,}087 & 0.877 & 0.624 & 0.712 \\
-MR Referential & 4{,}197 & 0.688 & 0.444 & 0.645 \\
-\bottomrule
-\end{tabular}
-\end{table*}
-"""
 
-INTERPRETATION = r"""% Drop-in for the Evidence-guided reconstruction paragraph (E4)
-\paragraph{Evidence-guided reconstruction}
-Table~\ref{tab:e4_split} shows that inferable elements are recovered more frequently than non-inferable ones for tables, attributes, entity constraints, and foreign keys. Recovery is strongest for inferable entity constraints, whereas table recovery remains difficult even when structural cues are available. The substantial gaps for attributes and foreign keys suggest that visible structural evidence helps reconstruct missing schema information. Domain exhibits the opposite trend, with lower recall for inferable than non-inferable elements under joint data-type and nullability matching. Overall, recovery remains incomplete, and the heuristic classification does not establish whether successful predictions arise from logical reasoning or learned design conventions.
-"""
+def _fmt_n(n: int) -> str:
+    s = f"{n:,}"
+    return s.replace(",", "{,}")
 
-PAPER = r"""% Minimal Overleaf drop-in for E4 tables + interpretation
-% Replace existing tab:e4_split / tab:e4_recovery and the Evidence-guided paragraph.
-\input{tab_e4_split_corrected}
-\input{tab_e4_recovery_corrected}
-""" + "\n" + INTERPRETATION
+
+def load_split() -> dict:
+    path = COMPUTED / "E4_SPLIT_COMPUTED.csv"
+    if not path.is_file():
+        raise FileNotFoundError(f"missing {path}; run recompute_from_audit_artifacts.py --write first")
+    rows = list(csv.DictReader(path.open(encoding="utf-8")))
+    out: dict[str, dict[str, dict]] = {}
+    for r in rows:
+        out.setdefault(r["dimension"], {})[r["group"]] = r
+    return out
+
+
+def load_recovery() -> dict:
+    path = COMPUTED / "E4_RECOVERY_COMPUTED.csv"
+    if not path.is_file():
+        raise FileNotFoundError(f"missing {path}; run recompute_from_audit_artifacts.py --write first")
+    return {r["dimension"]: r for r in csv.DictReader(path.open(encoding="utf-8"))}
+
+
+def render_split(split: dict) -> str:
+    lines = [
+        "% Auto-generated from E4_AUDIT/computed/E4_SPLIT_COMPUTED.csv (AGGREGATE-ONLY)",
+        r"\begin{table*}[t]",
+        r"\centering",
+        r"\small",
+        r"\caption{\textbf{Inferable vs.\ non-inferable masked information (E4 Split).}",
+        r"Empirical recalls from Direct GPT-4o-mini reconstruction, pooled across Enterprise-145, SchemaBench, and RSchema; gold counts in parentheses. Domain uses joint data-type and nullability matching per column. Aggregate-only reproduction from released audit counts.}",
+        r"\label{tab:e4_split}",
+        r"\begin{tabular}{lrr}",
+        r"\toprule",
+        r"\textbf{Masked dimension} & \textbf{Inferable recall (Gold $N$)} & \textbf{Non-inferable recall (Gold $N$)} \\",
+        r"\midrule",
+    ]
+    for dim, label in DIM_ORDER_SPLIT:
+        inf = split[dim]["inferable"]
+        non = split[dim]["non_inferable"]
+        lines.append(
+            f"{label:15} & {float(inf['recall']):.3f} ({_fmt_n(int(float(inf['gold_n'])))}) "
+            f"& {float(non['recall']):.3f} ({_fmt_n(int(float(non['gold_n'])))}) \\\\"
+        )
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table*}", ""]
+    return "\n".join(lines)
+
+
+def render_recovery(rec: dict) -> str:
+    lines = [
+        "% Auto-generated from E4_AUDIT/computed/E4_RECOVERY_COMPUTED.csv (AGGREGATE-ONLY)",
+        r"\begin{table*}[t]",
+        r"\centering",
+        r"\small",
+        r"\caption{\textbf{Direct vs.\ round-trip recovery of inferable masked elements (E4 Recovery).}",
+        r"Retention $=\mathrm{RT}/\mathrm{Direct}$ recomputed at full precision before 3\,d.p.\ rounding. Aggregate-only reproduction.}",
+        r"\label{tab:e4_recovery}",
+        r"\begin{tabular}{lrrrr}",
+        r"\toprule",
+        r"\textbf{Dimension} & \textbf{Gold $N$} & \textbf{Direct} & \textbf{RT} & \textbf{Retention} \\",
+        r"\midrule",
+    ]
+    for dim in DIM_ORDER_REC:
+        r = rec[dim]
+        lines.append(
+            f"{dim:14} & {_fmt_n(int(float(r['gold_n'])))} & {float(r['direct']):.3f} "
+            f"& {float(r['rt']):.3f} & {float(r['retention']):.3f} \\\\"
+        )
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table*}", ""]
+    return "\n".join(lines)
 
 
 def main() -> int:
-    (OUT / "tab_e4_split_corrected.tex").write_text(SPLIT, encoding="utf-8")
-    (OUT / "tab_e4_recovery_corrected.tex").write_text(RECOVERY, encoding="utf-8")
-    (OUT / "INTERPRETATION_EVIDENCE_GUIDED.tex").write_text(INTERPRETATION, encoding="utf-8")
-    (OUT / "PAPER_CORRECTIONS_MINIMAL.tex").write_text(
-        PAPER + "\n% Full table bodies are in tab_e4_*_corrected.tex\n", encoding="utf-8"
-    )
-    print(f"Wrote LaTeX under {OUT}")
+    try:
+        split = load_split()
+        rec = load_recovery()
+    except FileNotFoundError as e:
+        print(f"BLOCKED: {e}", file=sys.stderr)
+        return 2
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "tab_e4_split_corrected.tex").write_text(render_split(split), encoding="utf-8")
+    (OUT / "tab_e4_recovery_corrected.tex").write_text(render_recovery(rec), encoding="utf-8")
+    print(f"Wrote LaTeX from computed metrics under {OUT}")
     return 0
 
 

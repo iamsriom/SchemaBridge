@@ -711,26 +711,78 @@ def run(experiments: list[str], recompute: bool, verbose: bool, out_dir: Path) -
     return results
 
 
+def _canonical_cmd(exp: str, *, verify_reference: bool, strict: bool) -> list[str]:
+    if verify_reference:
+        return {
+            "E0": [sys.executable, "experiments/E0/reproduce_genuine_tables.py", "--validate-only", "--skip-pytest"],
+            "E1": [sys.executable, "experiments/E1/prepare_dataset.py", "--no-write"],
+            "E2": [sys.executable, "experiments/E2/prepare_dataset.py"],
+            "E3": [sys.executable, "experiments/E3/prepare_inputs.py", "--dataset", "rschema", "--limit", "1"],
+            "E4": [sys.executable, "experiments/E4/evaluate_e4_primary.py", "--check-only"],
+            "E5": [sys.executable, "experiments/e5_efficiency_recovery/recover_efficiency_table.py", "--write"],
+        }[exp]
+    cmds = {
+        "E0": [sys.executable, "experiments/E0/reproduce_genuine_tables.py", "--skip-pytest", "--write-gpm"],
+        "E1": [sys.executable, "experiments/E1/run.py", "--dataset", "rschema", "--model", "llama31", "--prompt", "detailed", "--limit", "1"],
+        "E2": [sys.executable, "experiments/E2/prepare_dataset.py"],
+        "E3": [sys.executable, "experiments/E3/run.py", "--dataset", "rschema", "--constructor", "llama31", "--limit", "1"],
+        "E4": [sys.executable, "experiments/E4/evaluate.py"],
+        "E5": [sys.executable, "experiments/E5/evaluate.py", "--write"],
+    }[exp]
+    if exp == "E0" and strict:
+        cmds.append("--strict")
+    return cmds
+
+
+def run_canonical(experiments: list[str], *, strict: bool, verify_reference: bool) -> int:
+    """Dispatch to current canonical evaluators (not the legacy archive comparator)."""
+    import subprocess
+
+    rc = 0
+    for exp in experiments:
+        cmd = _canonical_cmd(exp, verify_reference=verify_reference, strict=strict)
+        print(f"\n=== canonical {exp}: {' '.join(cmd)} ===")
+        p = subprocess.run(cmd, cwd=ROOT)
+        if p.returncode != 0:
+            print(f"{exp} exit={p.returncode}", file=sys.stderr)
+            rc = p.returncode
+            if strict:
+                print(f"strict FAIL on {exp}", file=sys.stderr)
+                return p.returncode
+    return rc
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--all", action="store_true", help="run E0-E5")
     g.add_argument("--experiment", "-e", choices=sorted(RUNNERS), help="run a single experiment")
     ap.add_argument("--offline", action="store_true", default=True,
-                    help="(default, and the only mode) use archived artefacts only; no API/model calls")
+                    help="offline only (default); no API/model calls")
     ap.add_argument("--recompute", action="store_true",
-                    help="E0 only: additionally re-evaluate RSchema Exp4 predictions with src/ (offline, ~30s)")
+                    help="run canonical offline recomputation evaluators")
+    ap.add_argument("--verify-reference", action="store_true",
+                    help="validate frozen/reference targets only (no claim of full recompute)")
+    ap.add_argument("--legacy-archive", action="store_true",
+                    help="use the historical archived-metrics comparison workflow")
     ap.add_argument("--out-dir", type=Path, default=REPRODUCED)
     ap.add_argument("--verbose", "-v", action="store_true", help="print the reason for every BLOCKED cell")
-    ap.add_argument("--strict", action="store_true", help="exit 1 if any label is MISMATCH")
+    ap.add_argument("--strict", action="store_true",
+                    help="exit nonzero on MISMATCH / incomplete / blocked canonical failures")
     args = ap.parse_args(argv)
     if not args.all and not args.experiment:
         ap.error("pass --all or --experiment E0..E5")
     exps = sorted(RUNNERS) if args.all else [args.experiment]
-    results = run(exps, args.recompute, args.verbose, args.out_dir)
-    if args.strict and any(l.status == MISMATCH for r in results for l in r.labels):
-        return 1
-    return 0
+
+    if args.legacy_archive:
+        results = run(exps, args.recompute, args.verbose, args.out_dir)
+        if args.strict and any(l.status in (MISMATCH, BLOCKED) for r in results for l in r.labels):
+            return 1
+        return 0
+
+    # Default modern path: canonical evaluators
+    if args.verify_reference or args.recompute or True:
+        return run_canonical(exps, strict=args.strict, verify_reference=args.verify_reference)
 
 
 if __name__ == "__main__":

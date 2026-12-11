@@ -61,6 +61,24 @@ MODELS: dict[str, ModelSpec] = {
     "gpt4omini": ModelSpec("gpt4omini", "openai", "gpt-4o-mini", role="constructor"),
 }
 DESCRIBER_KEYS = tuple(k for k, m in MODELS.items() if m.role == "describer")
+# E3 constructor isolation: five Exp4 constructors share the Text2Schema prompt.
+E3_CONSTRUCTOR_KEYS = DESCRIBER_KEYS
+E3_HF_MAX_NEW_TOKENS = {
+    "codellama13b": 1536,
+    "llama31": 2048,
+    "deepseek": 4096,
+}
+E3_API_MAX_TOKENS = {
+    "sonnet46": 4096,
+    "gpt54mini": 16384,
+}
+E3_CONSTRUCTOR_TEMPERATURE = {
+    "codellama13b": 0.1,
+    "llama31": 0.1,
+    "deepseek": 0.1,
+    "sonnet46": 0.1,
+    "gpt54mini": 0.2,
+}
 
 
 @dataclass(frozen=True)
@@ -80,10 +98,20 @@ class Request:
 
 def max_tokens_for(model: ModelSpec, task: str, variant: str | None) -> int:
     if task == "constructor":
-        return 16384
+        if model.key in E3_HF_MAX_NEW_TOKENS:
+            return E3_HF_MAX_NEW_TOKENS[model.key]
+        if model.key in E3_API_MAX_TOKENS:
+            return E3_API_MAX_TOKENS[model.key]
+        return 16384  # E2 GPT-4o-mini default
     if model.provider == "hf":
         return 3072
     return 1024 if variant == "basic" else 2048
+
+
+def temperature_for(model: ModelSpec, task: str) -> float:
+    if task == "constructor" and model.key in E3_CONSTRUCTOR_TEMPERATURE:
+        return E3_CONSTRUCTOR_TEMPERATURE[model.key]
+    return TEMPERATURE
 
 
 def build_request(
@@ -110,15 +138,23 @@ def build_request(
         system = pa.load_describer_system(variant, prompt_dir)
         user = pa.build_describer_user_message(variant, database, ddl)
     elif task == "constructor":
-        if model.role != "constructor":
-            raise ValueError(f"{model_key} is not the E2 constructor model")
+        # E2 uses gpt4omini (role=constructor); E3 uses the five Exp4 constructor keys.
+        if model.role != "constructor" and model_key not in E3_CONSTRUCTOR_KEYS:
+            raise ValueError(f"{model_key} is not an allowed constructor model")
         if nl_text is None:
             raise ValueError("constructor requires nl_text")
         system = pa.load_constructor_system(prompt_dir)
         user = pa.build_constructor_user_message(nl_text, database)
     else:
         raise ValueError(f"unknown task {task!r}")
-    return Request(model_key, task, system, user, TEMPERATURE, max_tokens_for(model, task, variant))
+    return Request(
+        model_key,
+        task,
+        system,
+        user,
+        temperature_for(model, task),
+        max_tokens_for(model, task, variant),
+    )
 
 
 # --------------------------------------------------------------------------- guards

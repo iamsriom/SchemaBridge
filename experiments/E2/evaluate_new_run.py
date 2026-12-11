@@ -144,6 +144,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help=f"dataset root (overrides ${dio.DATA_ROOT_ENV}; packaged datasets/ is the fallback)")
     ap.add_argument("--out-dir", default=None,
                     help="metrics output directory (default experiments/E2/outputs/metrics/, git-ignored)")
+    ap.add_argument(
+        "--strict",
+        action="store_true",
+        help="fail if any requested dataset/describer/prompt group is missing",
+    )
     ap.add_argument("--fail-policy", choices=("score", "skip"), default="score",
                     help="failed/missing reconstructions: score = F1 counts 0 with gold counts kept and nGED=1 "
                          "(default), skip = drop the schema")
@@ -163,6 +168,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     summary: list[dict] = []
     n_missing = 0
+    expected = len(datasets) * len(describers) * len(prompts)
     for d in datasets:
         for p in prompts:
             for m in describers:
@@ -170,7 +176,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 pred_dir = rio.combo_dir(args.pred_dir, DEFAULT_PRED_PARENT, combo, multi=multi)
                 if not pred_dir.is_dir():
                     n_missing += 1
-                    print(f"[skip] {combo}: prediction directory not found: {pred_dir}")
+                    print(f"[missing] {combo}: prediction directory not found: {pred_dir}")
+                    if getattr(args, "strict", False):
+                        print("strict mode: missing prediction groups cannot pass", file=sys.stderr)
+                        return 1
                     continue
                 try:
                     metrics, rows = evaluate_combo(d, m, p, pred_dir, data_root=args.data_root,
@@ -185,6 +194,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"[{combo}] gold={metrics['n_gold']} scored={metrics['n_scored']} failed={metrics['n_failed']} "
                       + " ".join(f"F1_{e[:3]}={f1[e]:.4f}" for e in ELEMENTS)
                       + f" nGED={metrics['metrics']['mean_nged']:.4f}")
+    if getattr(args, "strict", False) and n_missing:
+        print(f"strict mode FAIL: {n_missing}/{expected} groups missing", file=sys.stderr)
+        return 1
     if summary:
         rio.upsert_csv(out_dir / "e2_summary.csv", summary, SUMMARY_FIELDS, ("dataset", "describer_model", "prompt"))
         print(f"wrote metrics under {out_dir}")

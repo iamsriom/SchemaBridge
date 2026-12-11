@@ -194,6 +194,11 @@ def main() -> int:
         action="store_true",
         help="with default audit recompute, only check Domain + MT Tables",
     )
+    ap.add_argument(
+        "--raw",
+        action="store_true",
+        help="attempt raw Direct/RT recompute (reports BLOCKED if artifacts missing)",
+    )
     args = ap.parse_args()
     rc = _check_frozen()
     if args.check_only:
@@ -207,12 +212,23 @@ def main() -> int:
         print("NOTE: this mode exports reference targets; use recompute_from_audit_artifacts.py for evidence-based regeneration.")
         return rc
 
-    cmd = [sys.executable, str(ROOT / "experiments" / "E4" / "recompute_from_audit_artifacts.py")]
+    cmd = [sys.executable, str(ROOT / "experiments" / "E4" / "recompute_from_audit_artifacts.py"), "--write"]
     if args.smoke:
         cmd.append("--smoke")
-    print("Running audit-artifact recompute:", " ".join(cmd))
+    if args.raw:
+        cmd.append("--raw")
+    print("Running aggregate-based E4 recompute:", " ".join(cmd))
     p = subprocess.run(cmd, cwd=ROOT)
-    return p.returncode if p.returncode != 0 else rc
+    if p.returncode != 0:
+        return p.returncode
+    if not args.raw:
+        g = subprocess.run(
+            [sys.executable, str(ROOT / "experiments" / "E4" / "generate_tables.py")],
+            cwd=ROOT,
+        )
+        if g.returncode != 0:
+            return g.returncode
+    return rc
 
 
 if __name__ == "__main__":

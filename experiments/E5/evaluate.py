@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""E5 offline evaluation: Figure 5: F1 by schema size x constraint complexity (inferred semantics).
+"""Canonical E5 offline evaluation: efficiency table recovery from e5_small records."""
+from __future__ import annotations
 
-Thin wrapper around scripts/reproduce_tables.py --experiment E5 (archived artefacts only).
-"""
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from _common import evaluate_main  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "experiments" / "e5_efficiency_recovery"))
 
 if __name__ == "__main__":
-    sys.exit(evaluate_main("E5", extra_flags=False))
+    # Default to full write+compare when no args
+    if len(sys.argv) == 1:
+        sys.argv.append("--write")
+    from recover_efficiency_table import main  # noqa: E402
+
+    sys.exit(main())
