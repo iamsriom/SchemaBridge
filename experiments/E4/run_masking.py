@@ -7,6 +7,12 @@ masked DDL under ``experiments/E4/outputs/masked/``.
 This recovers the *masking* stage of the Text2ER structural imputation pipeline.
 Direct / round-trip reconstruction still requires private GPT-4o-mini prediction
 trees (see ``check_raw_artifacts.py``) and is not performed here.
+
+Case1Q1 (hide one table) uses a single shared ``random.Random(seed)`` advanced
+sequentially across schemas — matching
+``structural_imputation_pipeline.run_pipeline``. Prefer stored ``masked_ddl``
+from ``/data/LLMTranslations/Cases/Case1Q1_T_*`` when ``--prefer-stored`` is set
+(recommended for exact reproduction of historical masks).
 """
 from __future__ import annotations
 
@@ -21,6 +27,7 @@ sys.path.insert(0, str(E4))
 sys.path.insert(0, str(ROOT))
 
 from masking import (  # noqa: E402
+    mask_all_table_names,
     mask_attributes,
     mask_domain_integrity,
     mask_entity_integrity,
@@ -34,6 +41,7 @@ MASKS = {
     "Case1Q3_T": ("MD Domain", mask_domain_integrity),
     "Case1Q4_T": ("ME Entity", mask_entity_integrity),
     "Case1Q5_T": ("MR Referential", mask_referential_integrity),
+    "Case1Q6_T": ("MT All table names", mask_all_table_names),
 }
 
 DEFAULT_OUT = E4 / "outputs" / "masked"
@@ -46,12 +54,36 @@ def _enterprise_sql_files(data_root: Path) -> list[Path]:
     return sorted(schema.glob("*.sql"))
 
 
+def _load_stored_masked(data_root: Path, case: str, stem: str) -> str | None:
+    """Return stored masked_ddl from LLMTranslations Cases trees if present."""
+    cases = data_root / "LLMTranslations" / "Cases"
+    if not cases.is_dir():
+        return None
+    for sub in sorted(cases.glob(f"{case}_*")):
+        path = sub / f"{stem}.json"
+        if not path.is_file():
+            continue
+        try:
+            obj = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        masked = obj.get("masked_ddl")
+        if isinstance(masked, str) and masked.strip():
+            return masked
+    return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--data-root", default=None, help="data root (default: SCHEMA_BRIDGE_DATA or /data)")
     ap.add_argument("--limit", type=int, default=None, help="only first N gold SQL files")
     ap.add_argument("--case", choices=list(MASKS) + ["all"], default="all")
-    ap.add_argument("--seed", type=int, default=42, help="RNG seed for mask_table")
+    ap.add_argument("--seed", type=int, default=42, help="RNG seed for mask_table (shared across schemas)")
+    ap.add_argument(
+        "--prefer-stored",
+        action="store_true",
+        help="for Case1Q1_T, prefer stored masked_ddl from LLMTranslations/Cases when available",
+    )
     ap.add_argument("--write", action="store_true", help="write masked DDL JSON under --out-dir")
     ap.add_argument("--out-dir", type=Path, default=DEFAULT_OUT)
     args = ap.parse_args()
@@ -68,20 +100,31 @@ def main() -> int:
         files = files[: args.limit]
 
     cases = list(MASKS) if args.case == "all" else [args.case]
-    print(f"gold_sql={len(files)} cases={cases} write={args.write} data_root={data_root}")
+    print(f"gold_sql={len(files)} cases={cases} write={args.write} prefer_stored={args.prefer_stored} data_root={data_root}")
 
     written = 0
+    stored_hits = 0
     for case in cases:
         label, fn = MASKS[case]
         out_dir = args.out_dir / case
         if args.write:
             out_dir.mkdir(parents=True, exist_ok=True)
-        for i, path in enumerate(files):
+        # Shared RNG across schemas for Case1Q1 — matches original pipeline.
+        rng = random.Random(args.seed) if case == "Case1Q1_T" else None
+        for path in files:
             ddl = path.read_text(encoding="utf-8", errors="replace")
-            if case == "Case1Q1_T":
-                masked = fn(ddl, rng=random.Random(args.seed + i))
-            else:
-                masked = fn(ddl)
+            source = "generated"
+            masked = None
+            if case == "Case1Q1_T" and args.prefer_stored:
+                masked = _load_stored_masked(data_root, case, path.stem)
+                if masked is not None:
+                    source = "stored"
+                    stored_hits += 1
+            if masked is None:
+                if case == "Case1Q1_T":
+                    masked = fn(ddl, rng=rng)
+                else:
+                    masked = fn(ddl)
             if args.write:
                 payload = {
                     "case": case,
@@ -89,11 +132,14 @@ def main() -> int:
                     "schema_file": path.name,
                     "gold_path": str(path),
                     "masked_ddl": masked,
+                    "mask_source": source,
                 }
                 (out_dir / f"{path.stem}.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
                 written += 1
         print(f"  {case} ({label}): {len(files)} schemas")
 
+    if args.prefer_stored:
+        print(f"Case1Q1 stored-mask hits: {stored_hits}")
     if args.write:
         print(f"Wrote {written} masked JSON files under {args.out_dir}")
     else:

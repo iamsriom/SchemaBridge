@@ -10,7 +10,7 @@
 | Aggregate recompute (matched/gold) | `recompute_from_audit_artifacts.py`, `evaluate_e4_primary.py` | Available |
 | LaTeX from computed metrics | `generate_tables.py` | Available |
 | Frozen reference targets | `verified_values.py` | Available |
-| DDL masking (1Q1–1Q5) | `masking.py`, `run_masking.py`, `verify_masks.py` | Recovered from Text2ER |
+| DDL masking (1Q1–1Q6) | `masking.py`, `run_masking.py`, `verify_masks.py` | Recovered from Text2ER (shared RNG; `--prefer-stored` for 1Q1) |
 | Mask semantics | `MASKING_VERIFICATION.md` | Recovered |
 | Enterprise Cases offline analyzers | `vendor/` | Recovered (not paper Exp5) |
 | Direct GPT-4o-mini trees | private host paths | **Missing on this host** |
@@ -25,6 +25,8 @@ python3 experiments/E4/verify_masks.py
 
 # Dry-run masking on Enterprise gold DDL
 python3 experiments/E4/run.py mask --limit 3
+# Prefer historical Case1Q1 masks from LLMTranslations when present
+python3 experiments/E4/run_masking.py --prefer-stored --write
 python3 experiments/E4/run_masking.py --limit 3 --write   # optional materialize
 
 # Inventory private Direct/RT/Exp5 artifacts

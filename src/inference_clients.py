@@ -63,20 +63,23 @@ MODELS: dict[str, ModelSpec] = {
 DESCRIBER_KEYS = tuple(k for k, m in MODELS.items() if m.role == "describer")
 # E3 constructor isolation: five Exp4 constructors share the Text2Schema prompt.
 E3_CONSTRUCTOR_KEYS = DESCRIBER_KEYS
+# Match original Exp4 constructors (rschema_exp4_text2schema_allLLM.py /
+# rschema_exp4_text2schema_sonnet46_batch.py): HF max_new_tokens=2048;
+# Sonnet max_tokens=16384, temperature=0.2.
 E3_HF_MAX_NEW_TOKENS = {
-    "codellama13b": 1536,
+    "codellama13b": 2048,
     "llama31": 2048,
-    "deepseek": 4096,
+    "deepseek": 2048,
 }
 E3_API_MAX_TOKENS = {
-    "sonnet46": 4096,
+    "sonnet46": 16384,
     "gpt54mini": 16384,
 }
 E3_CONSTRUCTOR_TEMPERATURE = {
     "codellama13b": 0.1,
     "llama31": 0.1,
     "deepseek": 0.1,
-    "sonnet46": 0.1,
+    "sonnet46": 0.2,
     "gpt54mini": 0.2,
 }
 

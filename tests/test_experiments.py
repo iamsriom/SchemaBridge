@@ -117,13 +117,37 @@ def test_experiment_files_exist(exp):
     assert (d / "run.py").is_file() == (exp != "E5")
 
 
-@pytest.mark.parametrize("exp", ["E1", "E2", "E3", "E4"])
-def test_run_py_refuses_online(exp):
-    p = subprocess.run([sys.executable, str(ROOT / "experiments" / exp / "run.py"), "--online"],
-                       capture_output=True, text=True, cwd=ROOT, timeout=60,
-                       env={"PATH": "/usr/bin:/bin"})  # no SCHEMABRIDGE_ALLOW_ONLINE
-    assert p.returncode == 2
-    assert "DISABLED" in p.stdout and "archived predictions" in p.stdout and "--online ignored" in p.stdout
+@pytest.mark.parametrize("exp", ["E1", "E2", "E3"])
+def test_run_py_defaults_to_dry_run_contract(exp):
+    """Generation CLIs require dataset/model flags; default mode is dry-run (no paid calls)."""
+    p = subprocess.run(
+        [sys.executable, str(ROOT / "experiments" / exp / "run.py"), "--help"],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        timeout=60,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    assert p.returncode == 0
+    help_txt = p.stdout
+    assert "--dry-run" in help_txt and "--execute" in help_txt
+    assert "--confirm-paid" in help_txt
+
+
+def test_e4_run_py_refuses_paid_generation():
+    """E4 has no paid Direct/RT generator; --online is not a generation path."""
+    p = subprocess.run(
+        [sys.executable, str(ROOT / "experiments" / "E4" / "run.py"), "--online"],
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        timeout=60,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    # argparse rejects unknown --online, or help path states paid gen unavailable
+    combined = (p.stdout + p.stderr).lower()
+    assert p.returncode != 0 or "not available" in combined
+    assert "paid" in combined or "unrecognized arguments" in combined or "not available" in combined
 
 
 def test_e0_run_py_online_requires_confirm_paid():

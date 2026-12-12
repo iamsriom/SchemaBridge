@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""E3 offline evaluation: constructor isolation structural fidelity (Table IX inputs).  No API.
+"""E3 offline evaluation for *new* local constructor runs.  No API.
+
+This is **not** a byte-identical substitute for ``evaluate_e3_primary.py`` (PRIMARY /
+manuscript).  Use PRIMARY for the verified 765×5 audit; use this script only to score
+fresh reconstructions under ``experiments/E3/outputs/``.
 
 Gold = the genuine DDL of the dataset (RSchema: the 381 DDL-matched schemas of
 ``annotation_ddl.jsonl``, NOT the 518 logical annotations with synthetic varchar DDL).
