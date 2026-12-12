@@ -22,10 +22,15 @@ jobs:
           pip install -r requirements.txt
           pip install -r experiments/E1/requirements-e1-ci.txt
       - name: Unit tests (offline)
-        run: pytest -q tests/test_e4_primary.py tests/test_e3_cli_dryrun.py tests/test_e3_structural.py
+        run: pytest -q tests/test_e4_primary.py tests/test_e4_masking.py tests/test_e3_cli_dryrun.py tests/test_e3_structural.py
       - name: E4 aggregate recompute
         # Full offline recompute (CSV aggregates only); --smoke omits dims needed for LaTeX.
         run: python experiments/E4/evaluate.py
+      - name: E4 masking verify + dry-run
+        run: |
+          python experiments/E4/verify_masks.py
+          python experiments/E4/run_masking.py --limit 2
+          python experiments/E4/check_raw_artifacts.py
       - name: E5 efficiency recovery
         run: python experiments/e5_efficiency_recovery/recover_efficiency_table.py --write
       - name: E2 gold prepare
@@ -34,3 +39,5 @@ jobs:
         run: |
           python experiments/E1/run.py --dataset rschema --model llama31 --prompt detailed --limit 1
           python experiments/E3/run.py --dataset rschema --constructor llama31 --limit 1
+          python experiments/E3/locate_artifacts.py
+          python experiments/E3/prepare_inputs.py --dataset rschema --limit 1 || true

@@ -57,7 +57,28 @@ Writes `experiments/E1/outputs/verified/` (comparison CSV, coverage, TeX, manusc
 
 Locked verified numbers: `experiments/E1/outputs/verified/MANUSCRIPT_VALUES.json`.
 
-## E. Open-weight Detailed regeneration (optional)
+## E. Generation CLI (dry-run by default)
+
+`run.py` is the research dry-run Schema2Text CLI (not a refuse stub on this branch):
+
+```bash
+# Validate one payload — no network / no GPU weights
+python experiments/E1/run.py --dataset rschema --model llama31 --prompt detailed --limit 1
+
+# Open-weight may opt in with --execute; paid APIs require --confirm-paid
+python experiments/E1/prepare_dataset.py
+```
+
+Local-outputs evaluator + LaTeX (from `research/e1-e2-reproduction-code`):
+
+```bash
+python experiments/E1/evaluate_local.py --dataset rschema --model llama31 --prompt detailed --skip-bertscore
+python experiments/E1/generate_table_vii.py
+```
+
+`evaluate.py` remains the host-archive auditor (`audit/e1_independent_reproduce.py`) for Table VII verification against `/data/...` prediction trees.
+
+## F. Open-weight Detailed regeneration (optional)
 
 ```bash
 python experiments/E1/run_e1_corrected_gpu.py --dataset all --model all --dry-run
@@ -68,7 +89,7 @@ python experiments/E1/evaluate_e1_corrected.py --bertscore-device cuda:0
 
 NF4 OOM recovery: `recover_oom_4bit.py`. Multi-GPU helper: `launch_e1_corrected_screen.sh`.
 
-## F. Metrics
+## G. Metrics
 
 | Metric | Configuration |
 |--------|----------------|
@@ -79,7 +100,7 @@ NF4 OOM recovery: `recover_oom_4bit.py`. Multi-GPU helper: `launch_e1_corrected_
 
 Denominators: Enterprise **145**, RSchema **381**, SchemaBench **239**. Failed / empty generations stay in the population.
 
-## G. Verified outputs (committed)
+## H. Verified outputs (committed)
 
 ```text
 experiments/E1/outputs/verified/
@@ -90,7 +111,7 @@ experiments/E1/outputs/verified/
   e1_comparison_correct_bleu.csv
 ```
 
-## H. Tests
+## I. Tests
 
 ```bash
 pip install -r experiments/E1/requirements-e1-ci.txt

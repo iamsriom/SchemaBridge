@@ -3,9 +3,23 @@
 Canonical offline evaluator: `reproduce_genuine_tables.py` (also via `evaluate.py`).  
 Canonical closed Direct inference: `run_direct_api.py` (also via `run.py --online --confirm-paid`).
 
-**E0 Direct is reproducible from original saved predictions kept privately.**  
-**PaperMethods prompting baselines remain partially reproducible** until per-schema
-`results.jsonl` trees are recovered (archive aggregates are optional local inputs).
+**E0 Direct** dumps for all five paper models are published on `icde2027-e0-verified`
+(gitignored locally). Materialize with:
+
+```bash
+python3 scripts/download_artifacts.py --experiment E0
+```
+
+**PaperMethods** one-shot / CoT / few-shot per-schema `results.jsonl` trees for open
+models live under `results/predictions/e0/{rschema,schemabench}_papermethods/` when
+present on the evaluation host (also recoverable from `LLM4DBdesign_PaperMethods/` and
+`SchemaBench/PaperMethods/`). Archive aggregates under `results/baselines/e0_*_papermethods_evaluation.json`
+are used only when trees are missing (`ARCHIVE_AGGREGATE`). SchemaBench CoT may be
+incomplete for some models — coverage is reported honestly, never fabricated.
+
+**Canonical evaluator:** `reproduce_genuine_tables.py` (Hall4 T/A/E/R, `names_only` nGED,
+all five Direct models). `reproduce_table_v.py` and `reproduce_hall4_tables.py` are thin
+wrappers that delegate to it — do not use older Hall5 / typed-nGED forks.
 
 | | |
 |---|---|

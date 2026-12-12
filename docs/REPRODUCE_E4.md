@@ -32,7 +32,19 @@ python3 experiments/E4/generate_tables.py
 pytest -q tests/test_e4_primary.py
 ```
 
-Do **not** call `experiments/E4/run.py` for generation — it refuses paid inference by design.
+Masking stage (recovered from Text2ER; no LLM):
+
+```bash
+python3 experiments/E4/verify_masks.py
+python3 experiments/E4/run.py mask --limit 3
+python3 experiments/E4/check_raw_artifacts.py
+```
+
+`run.py` dispatches to offline masking / raw inventory / evaluate. Paid Direct/RT
+reconstruction is refused; paper GPT-4o-mini trees and `analyze_exp3_inferability.py`
+are not in this clone (see inventory). Enterprise Cases analyzers under
+`experiments/E4/vendor/` are supporting tools, not the Exp5 paper evaluator.
+
 Do **not** treat `--export-frozen-reference` as independent recomputation.
 
 ## Published outputs

@@ -29,11 +29,36 @@ python3 experiments/E3/generate_table.py
 pytest -q tests/test_e3_primary.py
 ```
 
-Generation is disabled:
+## Generation / input tooling (this branch)
+
+Constructor generation CLI is present (dry-run by default; paid APIs disabled).
+Files recovered from `research/e3-constructor-reproducibility` and kept alongside the
+verified Hall4 evaluator:
+
+| File | Role |
+|---|---|
+| `prepare_inputs.py` | Validate fixed GPT-5.4-mini Detailed description dirs |
+| `validate_inputs.py` | Stricter input / isolation checks |
+| `run.py` | Dry-run constructor payloads; open-weight may `--execute` |
+| `generate_table_ix.py` | LaTeX for new-run Table IX |
+| `evaluate_new_run.py` | Hall4 scorer for local `experiments/E3/outputs/` |
+| `evaluate_e3_primary.py` | **PRIMARY** offline scorer (preserved; Hall4 T/A/E/R) |
+| `locate_artifacts.py` | Inventory 765 frozen NL + 3,825 Exp4 reconstructions |
 
 ```bash
-python3 experiments/E3/run.py   # refuses API / paid inference
+# Locate private frozen NL + Exp4 constructor dumps
+python3 experiments/E3/locate_artifacts.py
+
+# Dry-run one constructor payload (no network)
+python3 experiments/E3/run.py --dataset rschema --constructor llama31 --limit 1
+
+# Prepare / validate local E1 description dirs (no API)
+python3 experiments/E3/prepare_inputs.py --dataset rschema
+python3 experiments/E3/validate_inputs.py --dataset rschema
 ```
+
+On `main`, `run.py` historically refused generation; this repair branch ships the real CLI.
+PRIMARY manuscript recompute still needs the private 765 + 3,825 dumps at inventory paths.
 
 ## Metric definitions (PRIMARY)
 
