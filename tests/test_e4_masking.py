@@ -32,7 +32,7 @@ def test_run_masking_dry_run():
     assert "Dry-run only" in p.stdout
 
 
-def test_check_raw_artifacts_runs():
+def test_check_raw_artifacts_blocked_exits_nonzero():
     p = subprocess.run(
         [sys.executable, str(ROOT / "experiments" / "E4" / "check_raw_artifacts.py")],
         cwd=ROOT,
@@ -40,5 +40,24 @@ def test_check_raw_artifacts_runs():
         text=True,
         timeout=30,
     )
+    # Private Direct/RT trees are absent on this host → BLOCKED must not exit 0.
+    if "all required raw artifacts present" in p.stdout:
+        assert p.returncode == 0
+    else:
+        assert "BLOCKED" in p.stdout
+        assert p.returncode == 2, p.stdout + p.stderr
+
+
+def test_check_raw_artifacts_ok_if_blocked():
+    p = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "experiments" / "E4" / "check_raw_artifacts.py"),
+            "--ok-if-blocked",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
     assert p.returncode == 0, p.stdout + p.stderr
-    assert "BLOCKED" in p.stdout or "all required raw artifacts present" in p.stdout

@@ -333,37 +333,89 @@ def write_domain_eligibility_note(by: dict) -> None:
 
 
 def report_raw_blocked() -> int:
+    """Probe private Direct/RT/Exp5 artifacts required for element-level recompute.
+
+    Returns:
+        2 when any required artifact is missing (BLOCKED — must not look like success).
+        0 only when every required path exists (caller may then run raw recompute).
+    """
     searched = [
         "/data/Text2ER/analyze_exp3_inferability.py",
         "/data/Text2ER/exp3_domain_facts.py",
+        "/data/Text2ER/evaluate_cases_full.py",
         "/data/A_Final_Result/Exp5",
-        "/mnt/text2er-data/Text2ER/RSchema_ExpResults4/Experiment3_Gpt4omini",
+        "/data/LLMTranslations/Cases_GPT4omini",
+        "/data/SchemaBench/Experiment3_GPT4omini",
+        "/data/Text2ER/RSchema_ExpResults4/Experiment3_Gpt4omini",
         "/mnt/text2er-data/LLMTranslations/Cases_GPT4omini",
         "/mnt/text2er-data/SchemaBench/Experiment3_GPT4omini",
+        "/mnt/text2er-data/Text2ER/RSchema_ExpResults4/Experiment3_Gpt4omini",
     ]
+    # Deduplicate logical requirements: analyzer + Exp5 + Direct trees (either /data or /mnt).
+    required_groups = {
+        "analyzer": ["/data/Text2ER/analyze_exp3_inferability.py"],
+        "domain_facts": ["/data/Text2ER/exp3_domain_facts.py"],
+        "joint_domain": ["/data/Text2ER/evaluate_cases_full.py"],
+        "exp5": ["/data/A_Final_Result/Exp5"],
+        "enterprise_direct": [
+            "/data/LLMTranslations/Cases_GPT4omini",
+            "/mnt/text2er-data/LLMTranslations/Cases_GPT4omini",
+        ],
+        "schemabench_direct": [
+            "/data/SchemaBench/Experiment3_GPT4omini",
+            "/mnt/text2er-data/SchemaBench/Experiment3_GPT4omini",
+        ],
+        "rschema_direct": [
+            "/data/Text2ER/RSchema_ExpResults4/Experiment3_Gpt4omini",
+            "/mnt/text2er-data/Text2ER/RSchema_ExpResults4/Experiment3_Gpt4omini",
+        ],
+    }
     lines = ["# E4 raw recompute BLOCKED", "", "Searched paths:"]
-    any_found = False
     for p in searched:
-        exists = Path(p).exists()
-        any_found = any_found or exists
-        lines.append(f"- `{'FOUND' if exists else 'MISS'}` {p}")
+        lines.append(f"- `{'FOUND' if Path(p).exists() else 'MISS'}` {p}")
+
+    missing_groups = [
+        name for name, paths in required_groups.items() if not any(Path(p).exists() for p in paths)
+    ]
     lines += [
         "",
         "Open-weight RSchema Case trees under Text2ER/RSchema_ExpResults4/Experiment3/",
         "are **not** the GPT-4o-mini Direct paper path.",
         "",
-        "Status: **BLOCKED** for raw element-level Direct/RT recomputation.",
+    ]
+    if missing_groups:
+        lines += [
+            f"Missing required groups: {', '.join(missing_groups)}",
+            "",
+            "Status: **BLOCKED** for raw element-level Direct/RT recomputation.",
+            "Exit code 2 — do not treat this as a successful raw evaluation.",
+            "",
+        ]
+        RAW_BLOCKED_NOTE.write_text("\n".join(lines), encoding="utf-8")
+        print(RAW_BLOCKED_NOTE.read_text(encoding="utf-8"))
+        return 2
+
+    lines = [
+        "# E4 raw recompute artifacts present",
+        "",
+        "All required analyzer / Exp5 / Direct groups were found.",
+        "Wire element-level recompute against these trees next; aggregate-only path remains",
+        "`recompute_from_audit_artifacts.py` without `--raw`.",
         "",
     ]
     RAW_BLOCKED_NOTE.write_text("\n".join(lines), encoding="utf-8")
     print(RAW_BLOCKED_NOTE.read_text(encoding="utf-8"))
-    return 0 if not any_found else 0
+    return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--smoke", action="store_true", help="Domain + MT Tables only")
-    ap.add_argument("--raw", action="store_true", help="Attempt raw-artifact recompute (usually BLOCKED)")
+    ap.add_argument(
+        "--raw",
+        action="store_true",
+        help="Attempt raw-artifact recompute; exits 2 when BLOCKED (missing private trees)",
+    )
     ap.add_argument("--write", action="store_true", default=True, help="Write computed CSV/JSON")
     args = ap.parse_args()
 

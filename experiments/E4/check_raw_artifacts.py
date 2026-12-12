@@ -2,8 +2,12 @@
 """Inventory check for paper-path E4 raw recompute artifacts.
 
 Reports FOUND/MISS for Direct GPT-4o-mini trees, RT trees, Exp5 CSVs, and the
-authoritative Text2ER element-level evaluators. Exit 0 always (informational)
-unless ``--strict`` is set (then exit 2 when paper Direct/evaluator missing).
+authoritative Text2ER element-level evaluators.
+
+Exit codes:
+  0 — all required artifacts present
+  2 — BLOCKED (missing required artifacts); default
+  Use ``--ok-if-blocked`` only for informational inventory that must not fail CI.
 """
 from __future__ import annotations
 
@@ -46,7 +50,16 @@ def _exists(data_root: Path, rel: str) -> bool:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--data-root", default=None)
-    ap.add_argument("--strict", action="store_true")
+    ap.add_argument(
+        "--strict",
+        action="store_true",
+        help="deprecated alias: blocked already exits 2 by default",
+    )
+    ap.add_argument(
+        "--ok-if-blocked",
+        action="store_true",
+        help="exit 0 even when artifacts are missing (informational inventory only)",
+    )
     args = ap.parse_args()
     data_root = Path(args.data_root or os.environ.get("SCHEMA_BRIDGE_DATA", "/data"))
 
@@ -68,9 +81,9 @@ def main() -> int:
         print("\nStatus: BLOCKED for raw Direct/RT element-level recompute.")
         print("Use aggregate-only path: python3 experiments/E4/evaluate.py")
         print("Masking stage (no LLM): python3 experiments/E4/run_masking.py --limit 3")
-        if args.strict:
-            return 2
-        return 0
+        if args.ok_if_blocked:
+            return 0
+        return 2
     print("\nStatus: all required raw artifacts present.")
     return 0
 
