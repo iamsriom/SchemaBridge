@@ -30,8 +30,7 @@ Most natural-language database benchmarks assume that a relational schema alread
 8. [Quick Health Check](#quick-health-check)
 9. [Reproducing All Experiments](#reproducing-all-experiments)
 10. [Optional Live Inference](#optional-live-inference)
-11. [Artifact Availability](#artifact-availability)
-12. [Citation](#citation)
+11. [Citation](#citation)
 
 ---
 
@@ -103,14 +102,14 @@ Further methodology: [`docs/METHODOLOGY.md`](docs/METHODOLOGY.md), [`docs/MODELS
 
 ## Experiments (E0–E5)
 
-| ID | Objective | Paper table(s) | Offline status |
-|---|---|---|---|
-| **E0** | Text2Schema from gold NL (Direct + prompting baselines) | Tables V–VI | Direct reproducible with archived preds; baselines PARTIAL without PaperMethods trees |
-| **E1** | Schema2Text (B/D); BLEU / ROUGE / BERTScore / SCR | Table VII | VERIFIED (`experiments/E1/outputs/verified/`) |
-| **E2** | Round-trip; vary describer, fix GPT-4o-mini constructor | Table VIII | VERIFIED PRIMARY 765 (`E2_AUDIT/`) |
-| **E3** | Constructor isolation; freeze GPT-5.4-mini Detailed NL | Table IX | VERIFIED PRIMARY 765 (`E3_AUDIT/`); raw Exp4 dumps private |
-| **E4** | Masking & inferability (1Q1–1Q5); Direct / RT recovery | Tables X–XI | Aggregate VERIFIED (`E4_AUDIT/`); raw Direct/RT trees private |
-| **E5** | Latency / tokens / API cost | Efficiency table | Offline means from N=30 `e5_small` |
+| ID | Objective | Paper table(s) |
+|---|---|---|
+| **E0** | Text2Schema from gold NL (Direct + prompting baselines) | Tables V–VI |
+| **E1** | Schema2Text (B/D); BLEU / ROUGE / BERTScore / SCR | Table VII |
+| **E2** | Round-trip; vary describer, fix GPT-4o-mini constructor | Table VIII |
+| **E3** | Constructor isolation; freeze GPT-5.4-mini Detailed NL | Table IX |
+| **E4** | Masking & inferability (1Q1–1Q5); Direct / RT recovery | Tables X–XI |
+| **E5** | Latency / tokens / API cost | Efficiency table |
 
 Per-experiment notes: [`docs/experiments/`](docs/experiments/), [`experiments/E*/README.md`](experiments/).
 
@@ -318,22 +317,6 @@ python3 experiments/E1/run.py --dataset rschema --model sonnet46 --prompt detail
 ```
 
 E3 paid constructors (`sonnet46`, `gpt54mini`) cannot be executed from this package; open-weight constructors may use `--execute`. E4 has no paid Direct/RT generator in-repo.
-
----
-
-## Artifact Availability
-
-| Artifact | In public git? | How to obtain |
-|---|---|---|
-| Gold schemata (`datasets/`) | Yes | Clone |
-| PRIMARY audit CSVs / LaTeX (`*_AUDIT/`) | Yes | Clone |
-| E0 Direct predictions (5 models × 2 datasets) | No (gitignored) | `scripts/download_artifacts.py --experiment E0` from `icde2027-e0-verified` |
-| E0 PaperMethods per-schema trees | No | Evaluation host / archive baselines under `results/baselines/` |
-| E1–E3 raw NL / reconstruction dumps | No | Private experimental hosts (checksums published) |
-| E2 GPT-4o-mini round-trip trees | No | Paths in `E2_AUDIT/provenance/` |
-| E4 Direct / RT masked reconstructions | No | Inventory via `experiments/E4/check_raw_artifacts.py` |
-
-See [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) and [`audit/final_release/`](audit/final_release/) for the release inventory.
 
 ---
 
