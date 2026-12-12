@@ -65,6 +65,31 @@ def test_audit_artifact_smoke_recompute():
     assert "PASS" in p.stdout
 
 
+def test_evaluate_smoke_skips_latex():
+    """CI regression: evaluate --smoke must not fail on generate_tables KeyError."""
+    env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": str(ROOT)}
+    p = subprocess.run(
+        [sys.executable, str(ROOT / "experiments" / "E4" / "evaluate.py"), "--smoke"],
+        cwd=ROOT, capture_output=True, text=True, timeout=60, env={**env},
+    )
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "PASS" in p.stdout
+    assert "skipping generate_tables" in p.stdout
+
+
+def test_evaluate_full_writes_latex():
+    env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": str(ROOT)}
+    p = subprocess.run(
+        [sys.executable, str(ROOT / "experiments" / "E4" / "evaluate.py")],
+        cwd=ROOT, capture_output=True, text=True, timeout=60, env={**env},
+    )
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "PASS" in p.stdout
+    tex = ROOT / "results" / "metrics" / "reproduced" / "E4_AUDIT" / "latex" / "tab_e4_split_corrected.tex"
+    assert tex.is_file()
+    assert "MA Attributes" in tex.read_text(encoding="utf-8")
+
+
 def test_cells_csv_if_present():
     path = ROOT / "results" / "metrics" / "reproduced" / "E4_cells.csv"
     if not path.is_file():

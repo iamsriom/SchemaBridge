@@ -58,6 +58,12 @@ def render_split(split: dict) -> str:
         r"\textbf{Masked dimension} & \textbf{Inferable recall (Gold $N$)} & \textbf{Non-inferable recall (Gold $N$)} \\",
         r"\midrule",
     ]
+    missing = [dim for dim, _ in DIM_ORDER_SPLIT if dim not in split]
+    if missing:
+        raise KeyError(
+            "E4_SPLIT_COMPUTED.csv missing dimensions required for LaTeX: "
+            f"{missing}. Run recompute_from_audit_artifacts.py --write without --smoke."
+        )
     for dim, label in DIM_ORDER_SPLIT:
         inf = split[dim]["inferable"]
         non = split[dim]["non_inferable"]

@@ -221,13 +221,16 @@ def main() -> int:
     p = subprocess.run(cmd, cwd=ROOT)
     if p.returncode != 0:
         return p.returncode
-    if not args.raw:
+    # Smoke writes Domain + MT Tables only; full LaTeX needs all five dimensions.
+    if not args.raw and not args.smoke:
         g = subprocess.run(
             [sys.executable, str(ROOT / "experiments" / "E4" / "generate_tables.py")],
             cwd=ROOT,
         )
         if g.returncode != 0:
             return g.returncode
+    elif args.smoke:
+        print("Smoke mode: skipping generate_tables.py (partial computed CSVs).")
     return rc
 
 
