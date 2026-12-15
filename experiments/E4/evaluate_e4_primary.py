@@ -197,9 +197,34 @@ def main() -> int:
     ap.add_argument(
         "--raw",
         action="store_true",
-        help="attempt raw Direct/RT recompute (reports BLOCKED if artifacts missing)",
+        help="attempt raw Direct/RT recompute; exits 2 when BLOCKED (missing private trees)",
     )
     args = ap.parse_args()
+
+    # Raw mode is independent of aggregate success: probe first so BLOCKED is not
+    # preceded by a frozen PASS that looks like overall success.
+    if args.raw:
+        cmd = [
+            sys.executable,
+            str(ROOT / "experiments" / "E4" / "recompute_from_audit_artifacts.py"),
+            "--raw",
+        ]
+        print("Running E4 raw Direct/RT recompute probe:", " ".join(cmd), flush=True)
+        p = subprocess.run(cmd, cwd=ROOT)
+        if p.returncode != 0:
+            print(
+                "FAIL: raw evaluation BLOCKED (exit %d). "
+                "Aggregate-only path: python3 experiments/E4/evaluate.py"
+                % p.returncode,
+                file=sys.stderr,
+            )
+            return p.returncode
+        rc = _check_frozen()
+        if rc != 0:
+            return rc
+        print("Raw artifact probe passed; frozen reference check also OK.")
+        return 0
+
     rc = _check_frozen()
     if args.check_only:
         return rc
@@ -215,21 +240,19 @@ def main() -> int:
     cmd = [sys.executable, str(ROOT / "experiments" / "E4" / "recompute_from_audit_artifacts.py"), "--write"]
     if args.smoke:
         cmd.append("--smoke")
-    if args.raw:
-        cmd.append("--raw")
     print("Running aggregate-based E4 recompute:", " ".join(cmd))
     p = subprocess.run(cmd, cwd=ROOT)
     if p.returncode != 0:
         return p.returncode
     # Smoke writes Domain + MT Tables only; full LaTeX needs all five dimensions.
-    if not args.raw and not args.smoke:
+    if not args.smoke:
         g = subprocess.run(
             [sys.executable, str(ROOT / "experiments" / "E4" / "generate_tables.py")],
             cwd=ROOT,
         )
         if g.returncode != 0:
             return g.returncode
-    elif args.smoke:
+    else:
         print("Smoke mode: skipping generate_tables.py (partial computed CSVs).")
     return rc
 

@@ -77,6 +77,18 @@ def test_evaluate_smoke_skips_latex():
     assert "skipping generate_tables" in p.stdout
 
 
+def test_evaluate_raw_blocked_exits_nonzero():
+    """Raw mode must not report success when Direct/RT artifacts are missing."""
+    env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": str(ROOT)}
+    p = subprocess.run(
+        [sys.executable, str(ROOT / "experiments" / "E4" / "evaluate.py"), "--raw"],
+        cwd=ROOT, capture_output=True, text=True, timeout=60, env={**env},
+    )
+    out = p.stdout + p.stderr
+    assert "BLOCKED" in out, out
+    assert p.returncode == 2, out
+    assert "FAIL: raw evaluation BLOCKED" in p.stderr
+
 def test_evaluate_full_writes_latex():
     env = {"PATH": "/usr/bin:/bin", "PYTHONPATH": str(ROOT)}
     p = subprocess.run(

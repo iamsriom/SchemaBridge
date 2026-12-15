@@ -30,7 +30,15 @@ jobs:
         run: |
           python experiments/E4/verify_masks.py
           python experiments/E4/run_masking.py --limit 2
-          python experiments/E4/check_raw_artifacts.py
+          # Inventory only: private Direct/RT trees are expected missing in CI.
+          python experiments/E4/check_raw_artifacts.py --ok-if-blocked
+          # Raw evaluate must exit 2 when blocked (set +e so expected failure is asserted).
+          set +e
+          python experiments/E4/evaluate.py --raw
+          raw_rc=$?
+          set -e
+          echo "evaluate.py --raw exit=$raw_rc (want 2)"
+          test "$raw_rc" -eq 2
       - name: E5 efficiency recovery
         run: python experiments/e5_efficiency_recovery/recover_efficiency_table.py --write
       - name: E2 gold prepare
